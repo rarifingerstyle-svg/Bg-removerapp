@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Background Remover - Full Browser Client-Side</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        .bg-checkerboard {
+            background-color: #1e293b;
+            background-image: 
+                linear-gradient(45deg, #0f172a 25%, transparent 25%), 
+                linear-gradient(-45deg, #0f172a 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #0f172a 75%), 
+                linear-gradient(-45deg, transparent 75%, #0f172a 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased">
+
+    <!-- Header Navigation -->
+    <header class="border-b border-slate-800 bg-slate-900/50 backdrop-blur-md sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="p-2 bg-indigo-600/30 rounded-xl border border-indigo-500/30 text-indigo-400">
+                    <i class="fa-solid fa-wand-magic-sparkles text-xl"></i>
+                </div>
+                <span class="font-bold text-xl tracking-tight bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">
+                    BG Removal Studio
+                </span>
+            </div>
+            <span class="text-xs px-3 py-1 bg-slate-800 text-indigo-300 rounded-full border border-slate-700 font-mono">
+                Engine: Transformers.js (ONNX Web)
+            </span>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-6xl mx-auto w-full px-6 py-10 flex flex-col items-center">
+        
+        <div class="text-center max-w-2xl mb-10">
+            <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-4">
+                Hapus Background Gambar <span class="bg-gradient-to-r from-indigo-400 via-sky-400 to-cyan-400 bg-clip-text text-transparent">Langsung di Browser</span>
+            </h1>
+            <p class="text-slate-400 text-sm md:text-base">
+                Proses AI 100% berjalan lokal di perangkat Anda. Gambar tidak diunggah ke server mana pun sehingga privasi sangat aman dan bebas biaya.
+            </p>
+        </div>
+
+        <!-- Upload Box Area -->
+        <div id="dropZone" class="w-full max-w-2xl border-2 border-dashed border-indigo-500/40 hover:border-indigo-400 bg-slate-900/40 hover:bg-slate-900/80 rounded-2xl p-10 text-center transition-all cursor-pointer shadow-xl backdrop-blur-sm group mb-8">
+            <input type="file" id="fileInput" class="hidden" accept="image/*">
+            
+            <div class="flex flex-col items-center justify-center space-y-4">
+                <div class="w-16 h-16 bg-indigo-600/20 text-indigo-400 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform border border-indigo-500/30">
+                    <i class="fa-solid fa-cloud-arrow-up text-3xl"></i>
+                </div>
+                <div>
+                    <p class="text-lg font-semibold text-slate-200 mb-1">Tarik & Lepas gambar di sini</p>
+                    <p class="text-xs text-slate-400">Atau klik untuk memilih file dari komputer (PNG, JPG, WEBP)</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Loader Section -->
+        <div id="loadingState" class="hidden flex flex-col items-center space-y-4 my-8">
+            <div class="relative w-16 h-16">
+                <div class="absolute inset-0 rounded-full border-4 border-indigo-500/20"></div>
+                <div class="absolute inset-0 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin"></div>
+            </div>
+            <p id="loadingStatusText" class="text-indigo-300 text-sm font-medium animate-pulse">Memuat engine AI...</p>
+        </div>
+
+        <!-- Error Message -->
+        <div id="errorMessage" class="hidden w-full max-w-2xl p-4 mb-6 bg-red-500/10 border border-red-500/30 text-red-400 rounded-xl text-sm text-center">
+        </div>
+
+        <!-- Results Display Grid -->
+        <div id="resultContainer" class="hidden w-full grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
+            
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col">
+                <div class="flex items-center justify-between mb-3 px-1">
+                    <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Gambar Asli</span>
+                </div>
+                <div class="flex-1 min-h-[300px] flex items-center justify-center bg-slate-950 rounded-xl overflow-hidden border border-slate-800/80">
+                    <img id="originalImg" class="max-h-[400px] w-auto object-contain" alt="Original Image">
+                </div>
+            </div>
+
+            <div class="bg-slate-900/80 border border-indigo-500/30 rounded-2xl p-4 flex flex-col">
+                <div class="flex items-center justify-between mb-3 px-1">
+                    <span class="text-xs font-semibold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-check text-emerald-400"></i> Hasil Transparan
+                    </span>
+                    <a id="downloadBtn" download="bg-removed.png" href="#" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-indigo-600/30">
+                        <i class="fa-solid fa-download"></i> Unduh PNG
+                    </a>
+                </div>
+                <div class="flex-1 min-h-[300px] flex items-center justify-center bg-checkerboard rounded-xl overflow-hidden border border-slate-800/80">
+                    <canvas id="outputCanvas" class="max-h-[400px] w-auto object-contain"></canvas>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-900 py-6 text-center text-xs text-slate-500">
+        Powered by Transformers.js (ONNX Web Assembly) — No Server Required
+    </footer>
+
+    <!-- Script Transformers.js ES Module -->
+    <script type="module">
+        import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
+
+        // Nonaktifkan pencarian model lokal, paksa ambil dari CDN Hugging Face
+        env.allowLocalModels = false;
+
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const loadingState = document.getElementById('loadingState');
+        const loadingStatusText = document.getElementById('loadingStatusText');
+        const resultContainer = document.getElementById('resultContainer');
+        const originalImg = document.getElementById('originalImg');
+        const outputCanvas = document.getElementById('outputCanvas');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const errorMessage = document.getElementById('errorMessage');
+
+        let segmenter = null;
+
+        // Inisialisasi pipeline AI background removal saat pertama kali digunakan
+        async function loadModel() {
+            if (!segmenter) {
+                loadingStatusText.textContent = "Mengunduh model AI (hanya di awal ~40MB)...";
+                // Gunakan model RMBG-1.4 versi ONNX Web yang sangat presisi
+                segmenter = await pipeline('image-segmentation', 'Xenova/briaai-rmbg-1.4');
+            }
+        }
+
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-indigo-400', 'bg-slate-900/80');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-indigo-400', 'bg-slate-900/80');
+            }, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const files = e.dataTransfer.files;
+            if (files.length > 0) processImage(files[0]);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) processImage(e.target.files[0]);
+        });
+
+        async function processImage(file) {
+            if (!file.type.startsWith('image/')) {
+                showError('Mohon unggah file dalam format gambar!');
+                return;
+            }
+
+            hideError();
+            resultContainer.classList.add('hidden');
+            loadingState.classList.remove('hidden');
+
+            const imgUrl = URL.createObjectURL(file);
+            originalImg.src = imgUrl;
+
+            try {
+                // 1. Muat Model ONNX
+                await loadModel();
+
+                loadingStatusText.textContent = "Memproses pemisahan background...";
+
+                // 2. Jalankan inferensi AI langsung di browser
+                const output = await segmenter(imgUrl);
+
+                // 3. Gambar hasil masking transparan ke Canvas HTML5
+                const img = new Image();
+                img.crossOrigin = "anonymous";
+                img.onload = () => {
+                    outputCanvas.width = img.width;
+                    outputCanvas.height = img.height;
+                    const ctx = outputCanvas.getContext('2d');
+
+                    // Gambar gambar asli
+                    ctx.drawImage(img, 0, 0);
+                    const imgData = ctx.getImageData(0, 0, img.width, img.height);
+
+                    // Ambil mask dari output AI
+                    const mask = output[0].mask;
+                    
+                    // Buat canvas sementara untuk resize mask sesuai ukuran gambar asli
+                    const maskCanvas = document.createElement('canvas');
+                    maskCanvas.width = mask.width;
+                    maskCanvas.height = mask.height;
+                    const maskCtx = maskCanvas.getContext('2d');
+                    maskCtx.putImageData(mask, 0, 0);
+
+                    // Gambar mask ke canvas utama
+                    ctx.globalCompositeOperation = 'destination-in';
+                    ctx.drawImage(maskCanvas, 0, 0, img.width, img.height);
+
+                    // Dapatkan URL PNG transparan untuk diunduh
+                    const resultPNG = outputCanvas.toDataURL('image/png');
+                    downloadBtn.href = resultPNG;
+
+                    loadingState.classList.add('hidden');
+                    resultContainer.classList.remove('hidden');
+                };
+                img.src = imgUrl;
+
+            } catch (err) {
+                loadingState.classList.add('hidden');
+                showError('Gagal memproses gambar: ' + err.message);
+            }
+        }
+
+        function showError(msg) {
+            errorMessage.textContent = msg;
+            errorMessage.classList.remove('hidden');
+        }
+
+        function hideError() {
+            errorMessage.classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
